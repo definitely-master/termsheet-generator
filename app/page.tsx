@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { COMPANY_NAME, TECHNOLOGIES, type Technology } from "@/lib/pricing";
 
 type Result = { url: string; emailSent: boolean };
 
@@ -10,6 +11,7 @@ const inputClass =
 export default function Home() {
   const [market, setMarket] = useState("");
   const [megawatts, setMegawatts] = useState("");
+  const [technology, setTechnology] = useState<Technology>("solar");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export default function Home() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ market, megawatts: Number(megawatts), email }),
+        body: JSON.stringify({ market, technology, megawatts: Number(megawatts), email }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -41,7 +43,8 @@ export default function Home() {
   return (
     <main className="flex flex-1 items-start justify-center bg-zinc-50 px-4 py-10 sm:items-center sm:py-16 dark:bg-black">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200 sm:p-8 dark:bg-zinc-950 dark:ring-zinc-800">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        <p className="text-sm font-semibold tracking-wide text-zinc-500 dark:text-zinc-400">{COMPANY_NAME}</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           Generate a term sheet
         </h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -60,6 +63,21 @@ export default function Home() {
               onChange={(e) => setMarket(e.target.value)}
               className={inputClass}
             />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">Technology</span>
+            <select
+              value={technology}
+              onChange={(e) => setTechnology(e.target.value as Technology)}
+              className={inputClass}
+            >
+              {(Object.keys(TECHNOLOGIES) as Technology[]).map((key) => (
+                <option key={key} value={key}>
+                  {TECHNOLOGIES[key].label} ({Math.round(TECHNOLOGIES[key].capacityFactor * 100)}% capacity factor)
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="flex flex-col gap-1.5">

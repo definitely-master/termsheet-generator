@@ -2,24 +2,15 @@ import type { NextRequest } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { Resend } from "resend";
 import { saveTermSheet, type TermSheet } from "@/lib/store";
+import {
+  COMPANY_NAME,
+  HOURS_PER_YEAR,
+  TECHNOLOGIES,
+  baseRate,
+  isTechnology,
+} from "@/lib/pricing";
 
-const HOURS_PER_YEAR = 8760;
-const DEFAULT_RATE_PER_MWH = 50;
-
-// Base rates in USD/MWh by market. Unknown markets use the default.
-const MARKET_RATES: Record<string, number> = {
-  ERCOT: 45,
-  PJM: 55,
-  CAISO: 62,
-  MISO: 48,
-  NYISO: 60,
-  "ISO-NE": 58,
-  SPP: 42,
-};
-
-function baseRate(market: string): number {
-  return MARKET_RATES[market.trim().toUpperCase()] ?? DEFAULT_RATE_PER_MWH;
-}
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL; // optional, monitored inbox for replies
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>
@@ -37,7 +28,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { market, megawatts, email } = (body ?? {}) as Record<string, unknown>;
+  const { market, megawatts, email, technology } = (body ?? {}) as Record<string, unknown>;
   const mw = typeof megawatts === "string" ? Number(megawatts) : megawatts;
 
   if (typeof market !== "string" || !market.trim() || market.length > 100) {
@@ -53,9 +44,15 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: false, error: "A valid email is required" }, { status: 400 });
   }
 
+  if (!isTechnology(technology)) {
+    return Response.json({ success: false, error: "Choose a technology" }, { status: 400 });
+  }
+
   const id = uuidv4();
   const ratePerMWh = baseRate(market);
-  const estimatedAnnualValue = Math.round(mw * HOURS_PER_YEAR * ratePerMWh * 100) / 100;
+  const capacityFactor = TECHNOLOGIES[technology].capacityFactor;
+  const estimatedAnnualValue =
+    Math.round(mw * HOURS_PER_YEAR * capacityFactor * ratePerMWh * 100) / 100;
 
   const sheet: TermSheet = {
     id,
@@ -65,6 +62,8 @@ export async function POST(request: NextRequest) {
     createdAt: new Date().toISOString(),
     ratePerMWh,
     estimatedAnnualValue,
+    technology,
+    capacityFactor,
   };
   try {
     await saveTermSheet(sheet);
@@ -84,14 +83,19 @@ export async function POST(request: NextRequest) {
   let emailSent = false;
   if (process.env.RESEND_API_KEY) {
     const resend = new Resend(process.env.RESEND_API_KEY);
+    // Only invite replies when they will reach a monitored inbox.
+    const nextStep = CONTACT_EMAIL
+      ? "To discuss or proceed, reply to this email."
+      : `To discuss or proceed, contact your ${COMPANY_NAME} representative.`;
     const { error } = await resend.emails.send({
-      from: process.env.RESEND_FROM ?? "Term Sheets <onboarding@resend.dev>",
+      from: process.env.RESEND_FROM ?? `${COMPANY_NAME} <onboarding@resend.dev>`,
       to: sheet.email,
-      subject: `Your confidential term sheet: ${sheet.market}`,
-      html: `<p>Your term sheet for <strong>${escapeHtml(sheet.market)}</strong> (${sheet.megawatts} MW) is ready.</p>
+      ...(CONTACT_EMAIL ? { replyTo: CONTACT_EMAIL } : {}),
+      subject: `${COMPANY_NAME}: your indicative term sheet for ${sheet.market}`,
+      html: `<p>${escapeHtml(COMPANY_NAME)} has prepared an indicative term sheet for <strong>${escapeHtml(sheet.market)}</strong> (${sheet.megawatts} MW, ${TECHNOLOGIES[technology].label}).</p>
 <p><a href="${escapeHtml(privateUrl)}">View your confidential term sheet</a></p>
-<p>This link is private. Do not forward it.</p>`,
-      text: `Your term sheet for ${sheet.market} (${sheet.megawatts} MW) is ready.\n\nView it here: ${privateUrl}\n\nThis link is private. Do not forward it.`,
+<p>This link is private. Please do not forward it. ${escapeHtml(nextStep)}</p>`,
+      text: `${COMPANY_NAME} has prepared an indicative term sheet for ${sheet.market} (${sheet.megawatts} MW, ${TECHNOLOGIES[technology].label}).\n\nView it here: ${privateUrl}\n\nThis link is private. Please do not forward it. ${nextStep}`,
     });
     if (error) {
       console.error("Resend failed to send term sheet email:", error);

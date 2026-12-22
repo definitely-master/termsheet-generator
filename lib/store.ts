@@ -8,6 +8,9 @@ export interface TermSheet {
   createdAt: string; // ISO 8601
   ratePerMWh: number; // USD per MWh
   estimatedAnnualValue: number; // USD per year
+  // Added later; sheets created before this change don't have them.
+  technology?: string; // key of TECHNOLOGIES in lib/pricing.ts
+  capacityFactor?: number; // 0–1
 }
 
 // In-memory fallback, used when no Redis is configured (e.g. local dev).
