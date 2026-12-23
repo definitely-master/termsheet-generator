@@ -20,7 +20,16 @@ export function DateTime({ iso, dateOnly = false }: { iso: string; dateOnly?: bo
   const utc = date.toLocaleString("en-US", { ...opts, timeZone: "UTC" }) + " UTC";
   if (!isClient || dateOnly) return <>{dateOnly ? date.toLocaleDateString("en-US", { ...opts, timeZone: "UTC" }) : utc}</>;
 
-  const local = date.toLocaleString("en-US", { ...opts, timeZoneName: "short" });
+  // dateStyle/timeStyle can't be combined with timeZoneName (browsers throw),
+  // so spell out the fields here.
+  const local = date.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
   return (
     <>
       {local}
